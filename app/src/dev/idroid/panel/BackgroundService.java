@@ -26,6 +26,7 @@ public final class BackgroundService extends Service {
     private static final int NOTIFICATION = 2;
 
     private static volatile BackgroundService running;
+    private android.os.PowerManager.WakeLock wake;
 
     static void start(Context c) {
         try {
@@ -64,6 +65,14 @@ public final class BackgroundService extends Service {
                 .setOngoing(true)
                 .build();
         startForeground(NOTIFICATION, n);
+        // Keep the CPU awake while the screen is locked: iOS timers and daemons must keep
+        // running, and a foreground service alone does not stop the CPU from suspending.
+        if (wake == null) {
+            android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+            wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "iDroid:background");
+            wake.setReferenceCounted(false);
+        }
+        if (!wake.isHeld()) wake.acquire();
         // Not restarted by the system: a new process has no system running until a boot.
         return START_NOT_STICKY;
     }
@@ -101,6 +110,7 @@ public final class BackgroundService extends Service {
 
     @Override
     public void onDestroy() {
+        if (wake != null && wake.isHeld()) wake.release();
         if (running == this) running = null;
         super.onDestroy();
     }

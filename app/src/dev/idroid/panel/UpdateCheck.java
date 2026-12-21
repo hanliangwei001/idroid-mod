@@ -43,6 +43,8 @@ import java.util.Locale;
  */
 final class UpdateCheck {
     static final String REPO = UpdateSite.REPO;
+    /** iDroid-Mod's own update service; JSON: version, name, notes/notes_zh, download, page. */
+    static final String UPDATE_URL = "https://idroidmod.pgrm.top/update";
     // Gone to where the site's answer is not read: with a count of answers to an address.
     private static final String API = "https://api.github.com/repos/" + REPO + "/releases/";
     static final String BETA_TAG = UpdateSite.BETA_TAG;  // the pre-release apk.yml keeps at the latest beta build
@@ -125,28 +127,71 @@ final class UpdateCheck {
         new Thread(() -> {
             Release newer = null;
             String error = null;
-            boolean ofApi = false;
+            boolean online = false;
             try {
-                newer = site(c, current, chinese, beta);
-            } catch (IOException | RuntimeException e) {
-                // Not read, or not there: the API then, where the count of answers to an address may be used up.
-                ofApi = true;
-                android.util.Log.w("iDroid", "update check: the site's answer is not read (" + e + "); the API is asked");
-                try {
-                    newer = api(current, chinese, beta);
-                } catch (Limited x) {
-                    error = c.getString(R.string.update_rate_limited);
-                } catch (Exception x) {
-                    error = reason(x);
-                }
+                newer = online(c, current, chinese, beta);
+                online = true;
+            } catch (Exception e) {
+                android.util.Log.w("iDroid", "update check: the iDroid-Mod update server is not read (" + e + "); GitHub fallback");
             }
-            android.util.Log.i("iDroid", "update check: " + (newer == null ? "the latest" : newer.version + " is newer")
-                    + (ofApi ? " (asked of the API)" : " (asked of the site)"));
+            if (!online) {
+                boolean ofApi = false;
+                try {
+                    newer = site(c, current, chinese, beta);
+                } catch (IOException | RuntimeException e) {
+                    // Not read, or not there: the API then, where the count of answers to an address may be used up.
+                    ofApi = true;
+                    android.util.Log.w("iDroid", "update check: the site's answer is not read (" + e + "); the API is asked");
+                    try {
+                        newer = api(current, chinese, beta);
+                    } catch (Limited x) {
+                        error = c.getString(R.string.update_rate_limited);
+                    } catch (Exception x) {
+                        error = reason(x);
+                    }
+                }
+                android.util.Log.i("iDroid", "update check: " + (newer == null ? "the latest" : newer.version + " is newer")
+                        + (ofApi ? " (asked of the API)" : " (asked of the site)"));
+            } else {
+                android.util.Log.i("iDroid", "update check: " + (newer == null ? "the latest" : newer.version + " is newer")
+                        + " (asked of the update server)");
+            }
             if (error != null) android.util.Log.w("iDroid", "update check: " + error);
             final Release n = newer;
             final String err = error;
             main.post(() -> result.done(n, err));
         }, "update-check").start();
+    }
+
+    /**
+     * The iDroid-Mod update service at https://idroidmod.pgrm.top/update. Its JSON carries
+     * version, name, notes (notes_zh for Chinese), download and page; an optional beta object
+     * (or latest object) is also accepted. Returns null when this build is already current.
+     */
+    private static Release online(Context c, String current, boolean chinese, boolean beta) throws Exception {
+        HttpURLConnection h = open(UPDATE_URL, current);
+        h.setRequestProperty("Accept", "application/json");
+        try {
+            int code = h.getResponseCode();
+            if (code != 200) throw new IOException("HTTP " + code);
+            JSONObject root = new JSONObject(read(h.getInputStream()));
+            JSONObject j = root;
+            if (beta && root.optJSONObject("beta") != null) j = root.optJSONObject("beta");
+            else if (!beta && root.optJSONObject("latest") != null) j = root.optJSONObject("latest");
+            String version = j.optString("version", root.optString("version", ""));
+            if (version.startsWith("v") || version.startsWith("V")) version = version.substring(1);
+            if (version.isEmpty()) throw new IOException("update: no version");
+            if (compareBuild(version, current) <= 0) return null;
+            String name = j.optString("name", "iDroid-Mod " + version);
+            String notes = j.optString(chinese ? "notes_zh" : "notes_en",
+                    j.optString("notes", j.optString("body", "")));
+            String page = j.optString("page", "https://idroidmod.pgrm.top/");
+            String download = j.optString("download", page);
+            boolean isBeta = j.optBoolean("beta", false);
+            return new Release(version, name, notes, download, page, isBeta);
+        } finally {
+            h.disconnect();
+        }
     }
 
     /**
@@ -205,7 +250,7 @@ final class UpdateCheck {
 
     /** A release of a tag as the site gives it: the APK by the name the workflow gives it, in the browser as before. */
     private static Release release(String version, String notes, String tag, boolean beta, String current) {
-        return new Release(version, "iDroid " + version, notes, UpdateSite.asset(tag), UpdateSite.page(tag), beta);
+        return new Release(version, "iDroid-Mod " + version, notes, UpdateSite.asset(tag), UpdateSite.page(tag), beta);
     }
 
     /** Whether the address has the file (a HEAD, not the file). */
@@ -318,7 +363,7 @@ final class UpdateCheck {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setConnectTimeout(10_000);
         h.setReadTimeout(15_000);
-        h.setRequestProperty("User-Agent", "iDroid/" + current);  // github.com answers 403 to a request without one
+        h.setRequestProperty("User-Agent", "iDroid-Mod/" + current);  // github.com answers 403 to a request without one
         return h;
     }
 
@@ -433,7 +478,7 @@ final class UpdateCheck {
         h.setConnectTimeout(10_000);
         h.setReadTimeout(15_000);
         h.setRequestProperty("Accept", "application/vnd.github+json");
-        h.setRequestProperty("User-Agent", "iDroid/" + current);
+        h.setRequestProperty("User-Agent", "iDroid-Mod/" + current);
         try {
             int code = h.getResponseCode();
             if ((code == 403 || code == 429) && "0".equals(h.getHeaderField("X-RateLimit-Remaining"))) throw new Limited();

@@ -39,10 +39,6 @@ Lock g_reclaim_lock;
 
 constexpr uint64_t kMaxPages = (kGuestHiMax - kGuestLo) / kPage;
 uint64_t g_bits[kMaxPages / 64];  // 1 = used
-// Upper bound on used addresses outside the permanent commpage nesting
-// reservation. Updated under the allocator lock, inherited at fork. Lower
-// it only on exec, when the surviving ranges are completely known.
-uint64_t g_clear_end = kGuestLo;
 Lock g_lock;
 uint64_t g_alloc_cur = 0;  // next-fit page cursor for kAllocHint
 uint64_t g_heap_cur = 0;   // next-fit page cursor for kHeapRangeLo
@@ -119,7 +115,6 @@ uint64_t first_used_in_range(uint64_t p, uint64_t n) {
   return UINT64_MAX;
 }
 
-// Under the lock; each word stored whole (atomically), for page_free_unlocked.
 void set_range_bits(uint64_t p, uint64_t n, bool v) {
   if (!n) return;
   uint64_t end = p + n;
@@ -130,13 +125,13 @@ void set_range_bits(uint64_t p, uint64_t n, bool v) {
     if (v) {
       uint64_t added = mask & ~old;
       if (added) {
-        __atomic_store_n(&g_bits[idx], old | mask, __ATOMIC_RELAXED);
+        g_bits[idx] = old | mask;
         delta += static_cast<uint64_t>(__builtin_popcountll(added));
       }
     } else {
       uint64_t removed = mask & old;
       if (removed) {
-        __atomic_store_n(&g_bits[idx], old & ~mask, __ATOMIC_RELAXED);
+        g_bits[idx] = old & ~mask;
         delta += static_cast<uint64_t>(__builtin_popcountll(removed));
       }
     }
@@ -152,7 +147,7 @@ void set_range_bits(uint64_t p, uint64_t n, bool v) {
     for (; w < w_end; ++w) {
       uint64_t old = g_bits[w];
       if (old != fill) {
-        __atomic_store_n(&g_bits[w], fill, __ATOMIC_RELAXED);
+        g_bits[w] = fill;
         delta += static_cast<uint64_t>(__builtin_popcountll(v ? ~old : old));
       }
     }
@@ -164,20 +159,11 @@ void set_range_bits(uint64_t p, uint64_t n, bool v) {
   }
 }
 
-void set_range(uint64_t p, uint64_t n, bool v) {
-  if (v && n) {
-    const uint64_t end = kGuestLo + (p + n) * kPage;
-    if (end > g_clear_end && (end > kNestingEnd || kGuestLo + p * kPage < kNestingStart))
-      g_clear_end = end;
-  }
-  set_range_bits(p, n, v);
-}
+void set_range(uint64_t p, uint64_t n, bool v) { set_range_bits(p, n, v); }
 
 // Clears allocator bits in [lo, hi) while leaving [kNestingStart, kNestingEnd) marked used,
 // keeping the nesting range's bitmap pages untouched and shared across forks.
 void clear_outside_nesting(uint64_t lo, uint64_t hi) {
-  if (hi > g_clear_end) hi = g_clear_end;
-  if (lo >= hi) return;
   if (lo < kNestingStart) {
     uint64_t end = hi < kNestingStart ? hi : kNestingStart;
     set_range((lo - kGuestLo) / kPage, (end - lo) / kPage, false);
@@ -190,10 +176,52 @@ void clear_outside_nesting(uint64_t lo, uint64_t hi) {
 
 }  // namespace
 
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
+
+namespace {
+
+bool overlaps_self_maps(uint64_t addr, uint64_t len) {
+  FILE* f = fopen("/proc/self/maps", "r");
+  if (!f) return true;
+  char line[1024];
+  const uint64_t end = addr + len;
+  bool overlap = false;
+  while (fgets(line, sizeof line, f)) {
+    unsigned long long lo = 0, hi = 0;
+    if (sscanf(line, "%llx-%llx", &lo, &hi) != 2) continue;
+    if (lo < end && addr < hi) {
+      overlap = true;
+      break;
+    }
+  }
+  fclose(f);
+  return overlap;
+}
+
+// MAP_FIXED_NOREPLACE was added in Linux 4.17. On older Android kernels (such as 4.9)
+// the flag is unknown and mmap may treat the address as a hint or fail. Try the native
+// flag first, then emulate it by checking /proc/self/maps before MAP_FIXED. reserve_all()
+// runs before guest threads exist, so this fallback is not racing guest mappings.
+void* fixed_noreplace(uint64_t addr, uint64_t len, int prot) {
+  void* want = reinterpret_cast<void*>(addr);
+  void* p = mmap(want, len, prot,
+                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+  if (p == want) return p;
+  if (p != MAP_FAILED) munmap(p, len);
+  if (overlaps_self_maps(addr, len)) {
+    errno = EEXIST;
+    return MAP_FAILED;
+  }
+  return mmap(want, len, prot, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
+}
+
+}  // namespace
+
 void reserve_all() {
   if (identity::mac()) g_guest_hi = kGuestHiMac;
-  void* r = mmap(reinterpret_cast<void*>(kGuestLo), g_guest_hi - kGuestLo, PROT_NONE,
-                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+  void* r = fixed_noreplace(kGuestLo, g_guest_hi - kGuestLo, PROT_NONE);
   if (r != reinterpret_cast<void*>(kGuestLo))
     fatal("cannot reserve the guest range %#llx..%#llx: %s", (unsigned long long)kGuestLo,
           (unsigned long long)g_guest_hi, strerror(errno));
@@ -208,7 +236,6 @@ void reset() {
        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
   // (Not memset: untouched pages of the map stay shared with the parent.)
   clear_outside_nesting(kGuestLo, g_guest_hi);
-  g_clear_end = kGuestLo;
   set_range((kNestingStart - kGuestLo) / kPage, (kNestingEnd - kNestingStart) / kPage, true);
   g_alloc_cur = 0;
   g_heap_cur = 0;
@@ -238,7 +265,6 @@ void reset_keeping(const Range* kept, int nkept) {
     }
     clear_outside_nesting(cur, g_guest_hi);
   }
-  g_clear_end = kGuestLo;
   g_alloc_cur = 0;
   g_heap_cur = 0;
   new (&g_lock) Lock();
@@ -280,16 +306,6 @@ bool is_free(uint64_t addr, uint64_t len) {
   Guard g;
   uint64_t p = (addr - kGuestLo) / kPage, n = round_up(len) / kPage;
   return n == 0 || first_used_in_range(p, n) == UINT64_MAX;
-}
-
-bool page_free_unlocked(uint64_t addr) {
-  if (!in_guest(addr)) return false;
-  uint64_t p = (addr - kGuestLo) / kPage;
-  return (__atomic_load_n(&g_bits[p >> 6], __ATOMIC_RELAXED) & (1ull << (p & 63))) == 0;
-}
-
-bool fault_is_protection(int si_code, uint64_t addr) {
-  return si_code > 0 && in_guest(addr) && !page_free_unlocked(addr);
 }
 
 bool claim_if_free(uint64_t addr, uint64_t len) {
@@ -566,9 +582,7 @@ static int map_region(uint64_t* addr_io, uint64_t size, uint64_t mask, uint32_t 
 }
 
 int map_anon(uint64_t* addr, uint64_t size, uint64_t mask, uint32_t flags, int prot) {
-  const int kr = map_region(addr, size, mask, flags, prot, nullptr);
-  if (kr == 0 && prot == (PROT_READ | PROT_WRITE)) memobj::note_fresh(*addr, size);
-  return kr;
+  return map_region(addr, size, mask, flags, prot, nullptr);
 }
 
 int map_staged(uint64_t* addr, uint64_t len, uint64_t mask, uint32_t flags, int prot, void* staged) {

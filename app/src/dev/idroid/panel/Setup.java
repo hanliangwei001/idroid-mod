@@ -141,26 +141,25 @@ final class Setup {
     }
 
     /**
-     * Without PAuth, 4.19 has MAP_FIXED_NOREPLACE and ikernel can run without pidfds.
-     * Otherwise the kernel needs PAC key control. When CPU features are unknown, use
-     * the upstream version as the fallback if the probe fails.
+     * Modified build: without PAuth, Linux 4.9 is accepted. ikernel emulates
+     * MAP_FIXED_NOREPLACE when the host kernel predates it (Linux 4.17) and already
+     * has non-pidfd fallbacks. Otherwise the kernel needs PAC key control.
      */
     static String kernelMinVersion(Boolean pauth) {
-        return Boolean.FALSE.equals(pauth) ? "4.19" : "5.13";
+        return Boolean.FALSE.equals(pauth) ? "4.9" : "5.13";
     }
 
     static boolean kernelOk(Boolean pauth) {
-        if (Boolean.FALSE.equals(pauth)) return kernelVersionOk(kernelRelease(), 4, 19);
+        if (Boolean.FALSE.equals(pauth)) return kernelVersionOk(kernelRelease(), 4, 9);
         // 5.13+, or a kernel with the prctl backported (Android 5.10 GKI). No key is
         // selected, so this process's key state does not change.
         try {
             Os.prctl(60 /* PR_PAC_SET_ENABLED_KEYS */, 0, 0, 0, 0);
             return true;
         } catch (ErrnoException e) {
-            // Where the features could not be read, a failed probe is not proof of a PAuth
-            // CPU: a non-PAuth 5.13 kernel passes this probe with EINVAL too. Keep the
-            // version fallback there; a known-PAuth CPU with no prctl is a real failure.
-            return pauth == null && kernelVersionOk(kernelRelease(), 5, 13);
+            // Where the features could not be read, allow the modified 4.9 floor too.
+            // A known-PAuth CPU with no prctl remains a failure.
+            return pauth == null && kernelVersionOk(kernelRelease(), 4, 9);
         }
     }
 
@@ -253,26 +252,6 @@ final class Setup {
 
     static void phantomLiftedWithAdb(Context c) {
         prefs(c).edit().putBoolean(PHANTOM_ADB, true).apply();
-    }
-
-    /** Clears the unverified ADB confirmation after a suspected phantom-process kill. */
-    static void clearPhantomAdb(Context c) {
-        if (prefs(c).getBoolean(PHANTOM_ADB, false))
-            prefs(c).edit().remove(PHANTOM_ADB).apply();
-    }
-
-    /** Short English summary of the child-process limit state for device.txt and exit logs. */
-    static String phantomSummary(Context c) {
-        return phantomSummary(phantom(c));
-    }
-
-    static String phantomSummary(Phantom p) {
-        switch (p) {
-            case NONE: return "not needed";
-            case OFF: return "lifted (monitor off)";
-            case ADB: return "ADB confirmed (monitor on)";
-            default: return "monitor on";
-        }
     }
 
     /** What the user runs on a computer to lift the limit (scripts/demo.sh does the same). */

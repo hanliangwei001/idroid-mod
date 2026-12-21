@@ -17,6 +17,8 @@ import struct
 import sys
 from pathlib import Path
 
+import numpy as np
+
 # name: (mask, value, what a native Armv8.0 host must do)
 CLASSES = {
     "LSE ld<op>/swp":      (0x3F208C00, 0x38200000, "needs LSE (v8.1)"),
@@ -55,9 +57,6 @@ def mappings(path: Path):
 def main(cache_dir: str) -> None:
     files = sorted(p for p in Path(cache_dir).glob("dyld_shared_cache_arm64e*")
                    if p.suffix not in (".atlas", ".symbols", ".map"))
-    if not files:
-        sys.exit(f"error: no dyld_shared_cache_arm64e* files in {cache_dir}")
-    import numpy as np  # here so that the checks above need no dependency
     totals = {k: 0 for k in CLASSES}
     sysregs: dict[int, int] = {}
     words_total = 0
@@ -84,6 +83,4 @@ def main(cache_dir: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("usage: fw/isa_census.py CACHE_DIR")
     main(sys.argv[1])

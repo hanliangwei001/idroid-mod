@@ -72,11 +72,6 @@ final class PhoneDisplay {
 
     String spec() { return mode() + "@" + scale; }
 
-    /** View pixels to drawing pixels on one axis, including a surface still at its old size. */
-    static float surfaceScale(int view, int surface) {
-        return view > 0 && surface > 0 && view != surface ? (float) surface / view : 1f;
-    }
-
     /** Snap an initial contact at the host rim to the corresponding edge of a 1:1 frame. */
     static float snapToHostRim(float y, int hostHeight, float top, float bottom, float band) {
         if (y >= hostHeight - band) return bottom;
@@ -84,13 +79,10 @@ final class PhoneDisplay {
         return y;
     }
 
-    private static final class Args {
-        boolean panel, display;
-        String spec;
-    }
-
-    private static Args scan(java.util.List<String> args) {
-        Args found = new Args();
+    PhoneDisplay effective(java.util.List<String> args) {
+        boolean panel = false;
+        boolean seen = false;
+        String spec = null;
         // Read options as kernel/main.cpp does: up to the guest executable, each with its
         // values. A value that looks like an option (--only --panel) is not one.
         for (int i = 0; i < args.size(); ) {
@@ -107,28 +99,18 @@ final class PhoneDisplay {
                 continue;
             }
             String value = args.get(i++);
-            if ("--panel".equals(option)) found.panel = true;
+            if ("--panel".equals(option)) panel = true;
             else if ("--phone-display".equals(option)) {
-                found.display = true;
-                found.spec = value;
+                seen = true;
+                spec = value;
             }
         }
-        return found;
-    }
-
-    /** Whether args carries a real --phone-display option before the guest executable. */
-    static boolean overrides(java.util.List<String> args) {
-        return scan(args).display;
-    }
-
-    PhoneDisplay effective(java.util.List<String> args) {
-        Args found = scan(args);
-        if (!found.display) return found.panel ? null : standard() ? null : this;
+        if (!seen) return panel ? null : standard() ? null : this;
         for (int w : WIDTHS) for (int s = 2; s <= 3; s++) {
             PhoneDisplay candidate = new PhoneDisplay(w, s);
-            if (candidate.spec().equals(found.spec)) return candidate;
+            if (candidate.spec().equals(spec)) return candidate;
             candidate = new PhoneDisplay(w, s, false, shortSide, longSide);
-            if (candidate.spec().equals(found.spec)) return candidate;
+            if (candidate.spec().equals(spec)) return candidate;
         }
         throw new IllegalArgumentException("Invalid --phone-display");
     }

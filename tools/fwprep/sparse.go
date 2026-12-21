@@ -110,9 +110,6 @@ func (b *sparseBundle) band(i int64) (*os.File, error) {
 }
 
 func (b *sparseBundle) ReadAt(p []byte, off int64) (int, error) {
-	if off < 0 {
-		return 0, errors.New("sparse bundle read at negative offset")
-	}
 	n := 0
 	for n < len(p) {
 		pos := off + int64(n)
@@ -183,11 +180,7 @@ func openSparseImage(f io.ReaderAt, fileSize int64) (*sparseImage, error) {
 		if at >= fileSize {
 			return nil, errors.New("sparse image shorter than its bands")
 		}
-		band := id - 1
-		if _, duplicate := s.where[band]; duplicate {
-			return nil, fmt.Errorf("sparse image repeats band %d", band)
-		}
-		s.where[band] = at
+		s.where[id-1] = at
 	}
 	return s, nil
 }
@@ -195,9 +188,6 @@ func openSparseImage(f io.ReaderAt, fileSize int64) (*sparseImage, error) {
 func (s *sparseImage) Size() int64 { return s.size }
 
 func (s *sparseImage) ReadAt(p []byte, off int64) (int, error) {
-	if off < 0 {
-		return 0, errors.New("sparse image read at negative offset")
-	}
 	n := 0
 	for n < len(p) {
 		pos := off + int64(n)

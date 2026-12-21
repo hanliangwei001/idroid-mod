@@ -28,7 +28,6 @@ import android.view.Surface;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -141,14 +140,13 @@ final class CameraLink implements Closeable {
         try (LocalSocket socket = peer) {
             if (socket.getPeerCredentials().getUid() != android.os.Process.myUid()) return;
             socket.setSoTimeout(5000);
-            InputStream in = new LocalSocketInput(socket.getInputStream());
-            int mode = in.read();
-            if (mode == 8 || mode == 9) {
+            int mode = socket.getInputStream().read();
+            if (mode == 8) {
                 synchronized (this) {
                     if (closed) return;
                     encoders.add(socket);
                 }
-                try { VideoEncoderLink.serve(socket, mode == 9); }
+                try { VideoEncoderLink.serve(socket); }
                 finally {
                     synchronized (this) { encoders.remove(socket); }
                 }
@@ -170,7 +168,7 @@ final class CameraLink implements Closeable {
             }
             Client active = client;
             activity.runOnUiThread(() -> startWhenAllowed(active));
-            while (in.read() == 1)
+            while (socket.getInputStream().read() == 1)
                 handler.post(() -> captureStill(active));
         } catch (IOException e) {
             if (!closed) Log.w("iDroidCamera", "Capture connection closed", e);

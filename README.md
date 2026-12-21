@@ -1,3 +1,61 @@
+<h1 align="center">iDroid-Mod <small>Community Edition · 2.0.12-pa1</small></h1>
+
+<p align="center">
+  <img src="idroid-mod-site/assets/logo.svg" alt="iDroid-Mod" width="96" height="96">
+</p>
+
+<p align="center">
+  Run iOS natively on Android — community maintained, openly developed.<br>
+  <a href="https://github.com/hanliangwei001/idroid-mod">GitHub</a> ·
+  <a href="https://hanliangwei001.github.io/idroid-mod/">Website</a> ·
+  <a href="https://github.com/hanliangwei001/idroid-mod/releases/latest">Download</a> ·
+  <a href="https://github.com/tiann/iDroid">Original iDroid</a>
+</p>
+
+---
+
+> **Community Edition.** iDroid-Mod is a fork of [iDroid](https://github.com/tiann/iDroid),
+> created by **[@tiann](https://github.com/tiann) (weishu)** and its contributors. Original attribution and the
+> GNU GPL-3.0-or-later license are preserved. This community edition is maintained by
+> **KNHX STUDIOS**, which is responsible for the branding, main-screen polish, memory and
+> frame tuning, background keep-alive, and this website. It is not affiliated with Apple,
+> Google, or the original iDroid project.
+
+### What is new in 2.0.12-pa1
+
+- **iDroid-Mod community branding**: application name, welcome screen, About page, and
+  in-app community links.
+- **Main screen and onboarding polish**: clearer community identity while retaining the
+  original iDroid credits.
+- **Memory and background stability**: Android RAM reserve, lower GPU surface RAM,
+  phantom-process limit removal, and background wake-lock support.
+- **Frame tuning**: adaptive frame phase, Reduce Transparency, Reduce Motion, and
+  tuned GPU/Linux settings.
+- **Linux 4.9 kernel support (community backport)**: the app no longer stops at
+  Linux 4.19+; the 4.9 compatibility patch adds a `MAP_FIXED_NOREPLACE` fallback and
+  old-kernel fixes, so devices such as the Xiaomi Mi CC9 / Mi 9 Lite can run iOS.
+- **Automatic CPU rendering fallback**: if the GPU/Vulkan driver cannot draw for iOS
+  (for example Mali-G710 missing required Vulkan 1.3 features), the app now continues
+  with CPU rendering instead of refusing to boot. It is slower, but it runs.
+- **Source and website**: full source, build notes, and a community website.
+
+### Update service
+
+- Endpoint: <https://idroidmod.pgrm.top/update>
+  (JSON: `version`, `name`, `notes_zh` / `notes_en`, `download`, `page`)
+- Direct APK: <https://idroidmod.pgrm.top/downloads/iDroid-Mod-2.0.12-pa1.apk>
+
+The update server implementation is private and is not part of this repository.
+
+### Attribution
+
+- **Original project / upstream**: iDroid by [@tiann](https://github.com/tiann) (weishu) and contributors —
+  <https://github.com/tiann/iDroid>
+- **Community edition / fork maintenance**: KNHX STUDIOS
+- **License**: GNU GPL-3.0-or-later (see [LICENSE](LICENSE) and [NOTICE](NOTICE.md))
+
+---
+
 <p align="center">
   <img src="assets/idroid-logo.svg" alt="iDroid" width="96" height="96">
 </p>
@@ -94,7 +152,7 @@ The in-app setup guide checks your device automatically. See
 | Requirement | Details |
 | --- | --- |
 | **Processor** | arm64 with LSE atomics |
-| **Kernel** | Linux 4.19+ without pointer authentication. With it, Linux 5.13+ or a kernel with PAC key control backported (e.g. Android 5.10 GKI). |
+| **Kernel** | **Linux 4.9+ — community backport** (original iDroid requires 4.19+). Without pointer authentication, 4.9 is supported by the compatibility patch in this edition; with PAC, Linux 5.13+ or a kernel with PAC key control backported (e.g. Android 5.10 GKI). |
 | **Memory** | 6 GB RAM for iOS, 8 GB recommended. Support for 4 GB is experimental. Enable memory expansion if available. |
 | **Free storage** | 50 GB free (less when using a local IPSW file) |
 | **GPU** | Android 11 or later and a supported GPU ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#gpu)). Other devices are not supported: iOS starts there only once you choose CPU rendering, which is slow. |

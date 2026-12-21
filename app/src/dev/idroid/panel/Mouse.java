@@ -30,8 +30,7 @@ final class Mouse {
     }
 
     static boolean motion(MotionEvent e) {
-        return MouseState.mouseEventSource(e.getSource())
-                && (e.getPointerCount() <= 0 || MouseState.mouseTool(e.getToolType(0)));
+        return MouseState.mouseEventSource(e.getSource());
     }
 
     /** Do not sum a batch. Each hardware sample has its own time and axes, including
