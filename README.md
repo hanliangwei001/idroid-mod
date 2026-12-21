@@ -47,6 +47,16 @@
 
 The update server implementation is private and is not part of this repository.
 
+### Checksums
+
+`iDroid-Mod-2.0.12-pa1.apk` (build 213):
+
+```text
+SHA-256: 2a80bde203ef71ecc72981bad89b12f1195d7af5045a2334ba2c5f76fae53c07
+```
+
+Also available in [SHA256SUMS](SHA256SUMS).
+
 ### Attribution
 
 - **Original project / upstream**: iDroid by [@tiann](https://github.com/tiann) (weishu) and contributors —
