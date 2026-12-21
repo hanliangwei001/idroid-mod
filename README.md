@@ -6,9 +6,9 @@
 
 <p align="center">
   Run iOS natively on Android — community maintained, openly developed.<br>
-  <a href="https://github.com/hanliangwei001/idroid-mod">GitHub</a> ·
-  <a href="https://hanliangwei001.github.io/idroid-mod/">Website</a> ·
-  <a href="https://github.com/hanliangwei001/idroid-mod/releases/latest">Download</a> ·
+  <a href="https://github.com/KNHX-STUDIOS/idroid-mod">GitHub</a> ·
+  <a href="https://knhx-studios.github.io/idroid-mod/">Website</a> ·
+  <a href="https://github.com/KNHX-STUDIOS/idroid-mod/releases/latest">Download</a> ·
   <a href="https://github.com/tiann/iDroid">Original iDroid</a>
 </p>
 

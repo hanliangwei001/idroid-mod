@@ -18,8 +18,8 @@ The iDroid name and picture remain the original project's marks and are not clai
 - **Name:** iDroid-Mod (Community Edition)
 - **Version:** 2.0.12-pa1
 - **Maintainer:** KNHX STUDIOS
-- **Repository:** https://github.com/hanliangwei001/idroid-mod
-- **Website:** https://hanliangwei001.github.io/idroid-mod/
+- **Repository:** https://github.com/KNHX-STUDIOS/idroid-mod
+- **Website:** https://knhx-studios.github.io/idroid-mod/
 - **License:** GNU GPL-3.0-or-later
 
 KNHX STUDIOS is responsible for the community edition's branding, main-screen and
